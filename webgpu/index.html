@@ -459,7 +459,9 @@ LICENSE file in the root directory of this source tree.
         <header class="page-head">
             <h1>Tabula Rasa (WebGPU)</h1>
             <div class="page-actions">
-                <p class="stats" id="stats">FPS: -- | Avg: -- ms | VRAM: -- MB</p>
+                <a id="demoSwitch" href="optimised16.html">optimised16 live demo</a>
+                <a href="comparison.html">Comparison</a>
+                <p class="stats" id="stats">FPS: -- | GPU: -- ms | VRAM: -- MB</p>
                 <a class="page-switch" href="safetensor-viewer.html">
                     <span>Safetensors Viewer</span>
                     <span aria-hidden="true">&rarr;</span>
@@ -506,6 +508,7 @@ LICENSE file in the root directory of this source tree.
                 <section class="panel" aria-labelledby="visualisationHeading">
                     <div class="panel-head">
                         <h2 id="visualisationHeading">Noise Field</h2>
+                        <span class="hint" id="kernelStatus" hidden></span>
                         <p class="hint">Press <strong>SPACE</strong> to play or pause</p>
                     </div>
                     <canvas id="noiseCanvas" width="512" height="512" role="img"
@@ -823,5 +826,6 @@ LICENSE file in the root directory of this source tree.
     <script src="obj-loader.js"></script>
     <script src="gltf-loader.js"></script>
     <script src="main.js"></script>
+    <script src="optimised16.js"></script>
 </body>
 </html>

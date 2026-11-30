@@ -74,7 +74,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 2. PCG hash function — Apache-2.0 (M. E. O'Neill)
 
-**Used in:** `webgpu/shaders/noise.wgsl` (`pcgHash` and dependants)
+**Used in:** `webgpu/shaders/noise.wgsl` and `webgpu/shaders/noise16_pack16.wgsl` (`pcgHash` and dependants)
 
 ```
 Copyright (c) 2014 M. E. O'Neill / pcg-random.org

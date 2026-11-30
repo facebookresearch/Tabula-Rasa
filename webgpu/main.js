@@ -611,7 +611,7 @@ class WebGPUNoiseRenderer {
         return await this.preprocessor.process(url);
     }
 
-    async init() {
+    async init({ requestSubgroups = false } = {}) {
         if (!navigator.gpu) {
             throw new Error('WebGPU is not supported in this browser');
         }
@@ -639,6 +639,9 @@ class WebGPUNoiseRenderer {
 
         // Request timestamp query feature if available
         const requiredFeatures = [];
+        if (requestSubgroups && adapter.features.has('subgroups') && adapter.info?.subgroupMinSize >= 16) {
+            requiredFeatures.push('subgroups');
+        }
         if (adapter.features.has('timestamp-query')) {
             requiredFeatures.push('timestamp-query');
         }
@@ -1257,7 +1260,7 @@ class WebGPUNoiseRenderer {
         return (totalBytes / (1024 * 1024)).toFixed(2);
     }
 
-    render(skipScreenOutput = false) {
+    render(skipScreenOutput = false, noisePass = null) {
         // Compute effective time for this render
         // During export, use frame-based time instead of this.time
         let effectiveTime;
@@ -1395,11 +1398,10 @@ class WebGPUNoiseRenderer {
         // Uses adaptive workgroup size based on sample count
         {
             const pass = commandEncoder.beginComputePass();
-            const pipeline = this.getComputePipelineForSampleCount();
+            const pipeline = noisePass?.pipeline ?? this.getComputePipelineForSampleCount();
             pass.setPipeline(pipeline);
             pass.setBindGroup(0, this.computeBindGroup);
-            // One workgroup per pixel, threads per workgroup matches sample count
-            pass.dispatchWorkgroups(this.resolutionX, this.resolutionY, 1);
+            pass.dispatchWorkgroups(Math.ceil(this.resolutionX / (noisePass?.pixelsPerGroup ?? 1)), this.resolutionY, 1);
             pass.end();
         }
 
@@ -1453,7 +1455,7 @@ class WebGPUNoiseRenderer {
             const readBuffer = this.timestampReadBuffers[readIndex];
 
             this.timestampBufferMapped[readIndex] = true;
-            readBuffer.mapAsync(GPUMapMode.READ).then(() => {
+            this.gpuTimeReady = readBuffer.mapAsync(GPUMapMode.READ).then(() => {
                 const data = new BigInt64Array(readBuffer.getMappedRange());
                 const startNs = data[0];
                 const endNs = data[1];
@@ -2079,6 +2081,8 @@ function applySettings(renderer, settings, updateUI) {
 
 document.addEventListener('DOMContentLoaded', async () => {
     const noiseCanvas = document.getElementById('noiseCanvas');
+    if (!noiseCanvas) return; // The comparison page uses the renderer without these controls.
+    const optimised16 = new URLSearchParams(location.search).get('mode') === 'optimised16';
     const histogramCanvas = document.getElementById('histogramCanvas');
     const errorContainer = document.getElementById('errorContainer');
 
@@ -2096,7 +2100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let histogramVis;
 
     try {
-        renderer = new WebGPUNoiseRenderer(noiseCanvas);
+        renderer = optimised16 ? new Optimised16Renderer(noiseCanvas) : new WebGPUNoiseRenderer(noiseCanvas);
         await renderer.init();
         await renderer.loadMesh(
             DEFAULT_MESH_OBJ,
@@ -2166,6 +2170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             onStart: null,
             ...options,
         };
+        opts.max = Math.max(opts.max, Number(slider.max)); // Include larger resolutions offered by the live demo.
         const accessibleName = (valueSpan.getAttribute('aria-label') || 'Edit value')
             .replace(/,\s*current value.*$/i, '');
         const updateAccessibleName = () => {
@@ -2314,12 +2319,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         frameCount++;
         const now = performance.now();
         if (now - lastFpsUpdate >= 1000) {
-            fps = frameCount;
+            fps = Math.round(frameCount * 1000 / (now - lastFpsUpdate));
             frameCount = 0;
             lastFpsUpdate = now;
             const vram = renderer.getVRAMEstimate();
             const avgText = renderer.hasTimestampQuery ? `${renderer.getLastGpuTime().toFixed(1)}ms` : '(timestamps not supported)';
-            statsElement.textContent = `FPS: ${fps} | Avg: ${avgText} | VRAM: ${vram}MB`;
+            statsElement.textContent = `Render FPS: ${fps} | GPU: ${avgText} | VRAM: ${vram}MB`;
         }
     }
 
@@ -2737,8 +2742,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Skip automatic time updates during export - export controls time manually
         if (!renderer.isExporting) {
             // Increment the time slider
-            const time = parseFloat(timeSlider.value);
-            const newTime = (time + deltaTime) % 5;  // Use actual deltaTime for smooth playback
+            const newTime = (renderer.time + deltaTime) % 5;  // The slider rounds away sub-10ms increments.
             timeSlider.value = newTime;
             timeValue.textContent = newTime.toFixed(2);
             renderer.setTime(newTime);
@@ -2750,10 +2754,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             update();
         }
 
-        animationId = requestAnimationFrame(animate);
+        animationId = optimised16 ? renderer.nextFrame(animate, () => setAnimating(false)) : requestAnimationFrame(animate);
     }
 
     function setAnimating(shouldAnimate) {
+        if (animating && shouldAnimate) return;
         animating = shouldAnimate;
         if (animating) {
             lastAnimationTime = performance.now();  // Reset time when starting
@@ -2826,7 +2831,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         .catch((error) => console.warn('Skipped warming compute pipelines:', error));
 
     // Load and apply saved settings
-    const savedSettings = loadSettings();
+    const savedSettings = optimised16 ? null : loadSettings();
     if (savedSettings) {
         console.log('Restoring saved settings:', savedSettings);
         applySettings(renderer, savedSettings, (settings) => {
@@ -2874,6 +2879,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Save settings whenever they change (debounced)
     let saveTimeout = null;
     function scheduleSaveSettings() {
+        if (optimised16) return;
         if (saveTimeout) clearTimeout(saveTimeout);
         saveTimeout = setTimeout(() => saveSettings(renderer), 500);
     }

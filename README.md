@@ -48,6 +48,26 @@ Open <http://localhost:8000/index.html> in a WebGPU-capable browser. It starts o
 a cube; drag in an `.obj`, `.gltf`, or `.glb` to use your own mesh. See
 [`webgpu/README.md`](webgpu/README.md).
 
+**Optimised renderer.** With the same server running, open
+[optimised16](http://localhost:8000/optimised16.html), or launch it from a second terminal:
+
+```bash
+python -m webbrowser -t http://localhost:8000/optimised16.html
+```
+
+The demo opens at 1920x1080 with 16 samples per pixel and uncapped rendering.
+The viewport shows whether the optimised kernel is active or has fallen back
+to the reference. The header reports render FPS and GPU frame time.
+
+**Comparison.** Open [comparison](http://localhost:8000/comparison.html). It checks all
+16 noise channels against the reference shader before timing both on the same cube.
+The benchmark defaults to Full HD (1920x1080). Only the preliminary numerical
+check runs at 320x180. The [optimised16 shader](webgpu/shaders/noise16_pack16.wgsl)
+packs 16 pixels into a 256-thread workgroup. It specializes the blended adaptive
+PCG field, biased estimator, and 64 histogram bins. It needs WebGPU subgroups
+of at least 16 lanes. Other adapters run the reference only. No install or build
+is needed beyond the demo's HTTP server.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please also read our

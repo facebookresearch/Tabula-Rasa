@@ -22,6 +22,17 @@ The renderer opens on a unit cube. Drag and drop an `.obj`, `.gltf`, or `.glb`
 file onto the page to load your own mesh; glTF files with skinning and animation
 are animated on the GPU.
 
+### 16-sample demo and comparison
+
+- [optimised16](optimised16.html): the interactive demo with 16 samples per pixel,
+  64 bins, blended adaptive PCG noise and the biased estimator. It opens at Full HD.
+  The histogram display starts off to avoid a GPU-to-CPU readback during playback.
+  Playback submits the next frame as soon as the GPU finishes the previous one.
+  Render FPS measures rendering throughput, not the monitor's refresh rate.
+  Changing the camera, mesh or seed keeps the fast path. Settings outside the
+  kernel's scope use the reference shader, as indicated in the viewport.
+- [comparison](comparison.html): numerical check and timed A/B run on a fixed cube.
+
 ## Browser requirements
 
 WebGPU is required: Chrome or Edge 113+, or Safari 17+. On Linux, Chrome may
@@ -110,12 +121,14 @@ Noise is generated in 16 channels across four `rgba32float` textures.
 | `shaders/common.wgsl` | Structs shared between the shaders |
 | `shaders/rasterizer_mesh.wgsl` | Mesh G-buffer, static and skinned |
 | `shaders/noise.wgsl` | The count-unique estimator |
+| `shaders/noise16_pack16.wgsl` | Standalone variant of `noise.wgsl`: 16 samples per pixel and 16 pixels per workgroup |
 | `shaders/tonemap.wgsl` | Output-mode tonemapping |
 | `shaders/render.wgsl` | Canvas blit |
 
 `Params` is declared identically in `common.wgsl`, `noise.wgsl`, and
 `tonemap.wgsl`, and packed by hand in `main.js`. The four copies must stay in
-sync; `tests/mesh-orientation-test.html` asserts that they do.
+sync; `tests/mesh-orientation-test.html` asserts that they do. Keep the same
+`Params` layout in `noise16_pack16.wgsl` when changing those bindings.
 
 ## Tests
 
@@ -128,6 +141,16 @@ Open these in a browser; the tab title becomes `PASS` or `FAIL`.
 - `tests/safetensor-viewer-test.html` — safetensors validation, dtype and layout
   decoding, bounded reads, viewer helpers, accessibility, and navigation. Its
   fixtures are generated entirely in memory.
+- [optimised16 live demo test](tests/optimised16-test.html): checks the live preset and control-driven fallback.
+- [16-sample comparison](comparison.html): checks two seeds against
+  the reference, then times nine GPU frames per kernel at 1920x1080 by default.
+  The shuffle reduction changes the floating-point addition order. The check
+  allows a maximum absolute difference of 5e-6 rather than requiring identical
+  bits. A reference-only run is reported as `SKIP`, not `PASS`.
+
+The comparison uses `init({ requestSubgroups: true })` and
+`render(false, { pipeline, pixelsPerGroup: 16 })`. The default demo calls
+`init()` and `render()` and uses the reference shader.
 
 ## Relationship to the Python renderer
 

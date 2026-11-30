@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>RUNNING</title></head>
+<body>
+    <p id="result">Starting the live demo...</p>
+    <iframe src="../optimised16.html" width="640" height="360" title="Live demo under test"></iframe>
+    <script>
+        async function check() {
+            const frame = document.querySelector('iframe');
+            const deadline = performance.now() + 60000;
+            while (!frame.contentDocument.getElementById('kernelStatus')?.textContent.startsWith('Active kernel:')) {
+                if (performance.now() > deadline) throw Error('Demo did not render.');
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            const doc = frame.contentDocument;
+            const renderer = frame.contentWindow.mcRenderer;
+            function assert(value, message) { if (!value) throw Error(message); }
+            assert(renderer.canvas.width === 1920 && renderer.canvas.height === 1080, 'Expected Full HD.');
+            assert(renderer.sampleCount === 16 && renderer.histogramBinCount === 64, 'Wrong sampling preset.');
+            const play = doc.getElementById('playPauseButton');
+            if (play.classList.contains('is-playing')) play.click();
+            const height = doc.getElementById('resHeightSlider');
+            height.value = '1079';
+            height.dispatchEvent(new Event('input'));
+            assert(renderer.canvas.height === 1079, 'Full HD height control lost single-pixel precision.');
+            const status = doc.getElementById('kernelStatus');
+            if (!renderer.device.features.has('subgroups')) {
+                assert(status.textContent.includes('reference'), 'Unlabelled fallback.');
+                return 'SKIP';
+            }
+            assert(renderer.getOptimised16Pass(), 'Fast path did not compile or activate.');
+            const mode = doc.getElementById('outputModeSelect');
+            for (const [value, expected] of [['4', 'reference'], ['0', 'optimised16']]) {
+                mode.value = value;
+                mode.dispatchEvent(new Event('change'));
+                assert(status.textContent.startsWith('Active kernel: ' + expected), 'Wrong kernel for output ' + value);
+            }
+            return 'PASS';
+        }
+        check().then(result => {
+            document.title = document.getElementById('result').textContent = result;
+        }).catch(error => {
+            document.title = 'FAIL';
+            document.getElementById('result').textContent = error.message;
+        });
+    </script>
+</body>
+</html>
